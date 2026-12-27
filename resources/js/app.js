@@ -1,0 +1,102 @@
+import './bootstrap';
+
+import Alpine from 'alpinejs';
+import SignaturePad from 'signature_pad';
+
+// Make global
+window.Alpine = Alpine;
+window.SignaturePad = SignaturePad;
+
+Alpine.start();
+
+/*
+|--------------------------------------------------------------------------
+| Notification Bell Update (always available — used by polling / matter tab)
+|--------------------------------------------------------------------------
+*/
+window.updateNotificationBell = function (count, options = {}) {
+    const el = document.getElementById('countbell_notification');
+    if (!el) return;
+    const prevCount = parseInt(String(el.textContent || '0'), 10) || 0;
+    const newCount = typeof count === 'number' ? count : parseInt(String(count), 10) || 0;
+    el.textContent = newCount > 0 ? String(newCount) : '';
+    el.style.removeProperty('display');
+
+    const parent = el.closest('.notification-toggle') || el.parentElement;
+    if (parent) {
+        parent.classList.add('notification-bell-flash');
+        setTimeout(function () { parent.classList.remove('notification-bell-flash'); }, 600);
+    }
+    if (options.showToast !== false && newCount > prevCount) {
+        const izi = typeof window !== 'undefined' && window.iziToast;
+        if (izi && izi.show) {
+            const toastMessage = options.message || (newCount === 1 ? 'You have a new notification' : 'You have ' + (newCount - prevCount) + ' new notification(s)');
+            const toastConfig = {
+                title: 'Notification',
+                message: toastMessage,
+                position: 'topRight',
+                color: 'blue',
+                timeout: 5000,
+                closeOnClick: true
+            };
+            if (options.url) {
+                toastConfig.onClick = function () {
+                    window.location.href = options.url;
+                };
+            }
+            izi.show(toastConfig);
+        }
+    }
+};
+
+// Polling for notification badge (updates without page refresh)
+(function pollNotificationCount() {
+    const badgeEl = document.getElementById('countbell_notification');
+    const userId = document.querySelector('meta[name="current-user-id"]')?.content;
+    if (!badgeEl || !userId) return;
+
+    function fetchCount() {
+        if (document.visibilityState === 'hidden') return;
+        fetch('/fetch-notification', {
+            method: 'GET',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'include'
+        })
+            .then((r) => r.json())
+            .then((data) => {
+                const count = parseInt(data.unseen_notification || 0, 10) || 0;
+                if (typeof window.updateNotificationBell === 'function') {
+                    window.updateNotificationBell(count, { showToast: false });
+                } else if (badgeEl) {
+                    badgeEl.textContent = count > 0 ? String(count) : '';
+                    badgeEl.style.removeProperty('display');
+                }
+            })
+            .catch(() => {});
+    }
+
+    setInterval(fetchCount, 30000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') fetchCount();
+    });
+})();
+
+/*
+|--------------------------------------------------------------------------
+| FullCalendar v6
+|--------------------------------------------------------------------------
+*/
+
+import { Calendar } from '@fullcalendar/core';
+import dayGridPlugin from '@fullcalendar/daygrid';
+import timeGridPlugin from '@fullcalendar/timegrid';
+import interactionPlugin from '@fullcalendar/interaction';
+import listPlugin from '@fullcalendar/list';
+
+window.FullCalendar = { Calendar };
+window.FullCalendarPlugins = {
+    dayGridPlugin,
+    timeGridPlugin,
+    interactionPlugin,
+    listPlugin,
+};
